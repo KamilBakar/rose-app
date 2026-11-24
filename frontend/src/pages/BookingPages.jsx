@@ -4,7 +4,7 @@ import { Button, EmptyState, Field, PageHeading } from '../components/ui.jsx'
 import { eventDate, eventPath, eventTime, referralSources } from '../data/events.js'
 import { navigate } from '../navigation.js'
 
-const referralOptions = referralSources.map(source => ({ value: source.id, label: source.name }))
+const referralOptions = referralSources.map(source => ({ value: source.id, label: source.id === 'general' ? 'No leader / unknown' : source.name }))
 const ageOptions = [
   { value: '', label: 'Select your age range' },
   { value: '18-29', label: '18-29' },
@@ -46,6 +46,7 @@ export function BookingFlow({ event, step, referral, onBook, busy }) {
     const fields = new FormData(submission.currentTarget)
     setDraft({
       name: fields.get('name').trim(),
+      email: fields.get('email').trim(),
       phone: fields.get('phone').trim(),
       referral: fields.get('referral'),
       age: fields.get('age'),
@@ -88,9 +89,11 @@ export function BookingFlow({ event, step, referral, onBook, busy }) {
       ) : (
         <form key="details" className="form-stack" onSubmit={continueToEligibility}>
           <Field label="Full Name" name="name" autoComplete="name" placeholder="Enter your full name" defaultValue={draft?.name} pattern=".*\S.*" required />
-          <Field label="Phone number" name="phone" type="tel" autoComplete="tel" placeholder="Enter your phone number" defaultValue={draft?.phone} pattern=".*[0-9].*" required />
+          <Field label="Email address" name="email" type="email" autoComplete="email" pattern={String.raw`.+@.+\..+`} title="Enter an email address such as name@example.com." placeholder="Enter your email address" maxLength={254} defaultValue={draft?.email} required />
+          <Field label="Phone number (optional)" name="phone" type="tel" autoComplete="tel" placeholder="Enter your phone number" maxLength={50} defaultValue={draft?.phone}
+            pattern={String.raw`(?=(?:[^0-9]*[0-9]){7,15}[^0-9]*$)\+?[0-9 \(\)\-]+`} title="Enter 7 to 15 digits or leave this field blank." />
           <Field label="Age (optional)" name="age" options={ageOptions} defaultValue={draft?.age ?? ''} />
-          <Field label="Reference" name="referral" options={referralOptions} defaultValue={draft?.referral ?? startingReferral} />
+          <Field label="Community leader" name="referral" options={referralOptions} defaultValue={draft?.referral ?? startingReferral} />
           <div className="form-actions"><Button type="submit" disabled={busy}>Continue</Button></div>
         </form>
       )}
@@ -133,7 +136,7 @@ function BookingSummary({ event, reference }) {
 function addToCalendar(event, reference) {
   const calendarValue = value => value.replaceAll('\\', '\\\\').replaceAll('\n', '\\n').replaceAll(',', '\\,').replaceAll(';', '\\;')
   const calendarDateTime = date => date.toISOString().replace(/[-:]|\.\d{3}/g, '')
-  // Event times in the prototype are Malaysian local time
+  // Event times in the prototype are Malaysian local times.
   const eventTimeUtc = time => calendarDateTime(new Date(event.date + 'T' + time + ':00+08:00'))
   const calendar = [
     'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//ROSE Foundation//Event Booking Prototype//EN',

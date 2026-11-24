@@ -10,7 +10,7 @@ export default function AttendancePage({ events, bookings, initialEvent, onCheck
   const search = query.trim().toLowerCase()
   const attendees = bookings.filter(booking => booking.eventId === event?.id
     && booking.status === 'confirmed'
-    && (booking.name.toLowerCase().includes(search) || booking.phone.includes(search)))
+    && (booking.name.toLowerCase().includes(search) || booking.phone.includes(search) || booking.email?.toLowerCase().includes(search)))
 
   return (
     <section>
@@ -24,21 +24,33 @@ export default function AttendancePage({ events, bookings, initialEvent, onCheck
           setEventId(change.target.value)
           setWalkInId(null)
         }} options={events.map(item => ({ value: item.id, label: item.title }))} />
-        <Field label="Search attendees" type="search" placeholder="Search name or phone number..." icon="person-muted" value={query} onChange={change => setQuery(change.target.value)} />
+        <Field label="Search attendees" type="search" placeholder="Search name, email or phone..." icon="person-muted" value={query} onChange={change => setQuery(change.target.value)} />
       </div>
 
       {showWalkIn && event?.remaining > 0 && (
         <form className="panel form-stack walk-in-form" onSubmit={async submission => {
           submission.preventDefault()
           const data = new FormData(submission.currentTarget)
+          const email = data.get('email').trim()
+          const phone = data.get('phone').trim()
+          if (!email && !phone) {
+            const input = submission.currentTarget.elements.email
+            input.setCustomValidity('Enter an email address or a phone number.')
+            input.reportValidity()
+            input.setCustomValidity('')
+            return
+          }
           const saved = await onWalkIn(event, {
-            name: data.get('name').trim(), phone: data.get('phone').trim(), requestId: walkInId,
+            name: data.get('name').trim(), email, phone, requestId: walkInId,
           })
           if (saved) setWalkInId(null)
         }}>
           <h2>Add eligible walk-in</h2>
           <Field label="Full Name" name="name" pattern=".*\S.*" required />
-          <Field label="Phone number" name="phone" type="tel" pattern=".*[0-9].*" required />
+          <p>Enter an email address or a phone number so staff can contact the participant.</p>
+          <Field label="Email address" name="email" type="email" autoComplete="email" maxLength={254}
+            pattern={String.raw`.+@.+\..+`} title="Enter an email address such as name@example.com." />
+          <Field label="Phone number (optional)" name="phone" type="tel" autoComplete="tel" maxLength={50} pattern=".*[0-9].*" />
           <Button type="submit" disabled={busy}>Add and Check In</Button>
         </form>
       )}
@@ -49,7 +61,7 @@ export default function AttendancePage({ events, bookings, initialEvent, onCheck
           <ul className="attendance-list">
             {attendees.map(attendee => (
               <li key={attendee.reference} className="attendance-row">
-                <div><strong>{attendee.name}</strong><small>{attendee.phone}</small></div>
+                <div><strong>{attendee.name}</strong><small>{attendee.phone || attendee.email || 'No contact details'}</small></div>
                 {attendee.attended ? (
                   <span className="chip chip--success">Checked in</span>
                 ) : (

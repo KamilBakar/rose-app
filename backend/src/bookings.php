@@ -2,7 +2,8 @@
 declare(strict_types=1);
 
 function bookingRows(?string $reference = null): array {
-    $sql = "SELECT b.reference, e.slug AS eventId, b.participant_name AS name,
+    $staffContact = $reference === null ? "COALESCE(b.email, '') AS email, " : '';
+    $sql = "SELECT {$staffContact}b.reference, e.slug AS eventId, b.participant_name AS name,
                 COALESCE(b.phone, '') AS phone, COALESCE(l.referral_code, 'general') AS referral,
                 b.status, (a.booking_id IS NOT NULL) AS attended,
                 CASE WHEN b.status = 'waiting' THEN (
@@ -41,8 +42,26 @@ function createBooking(array $data, bool $walkIn): string {
     $staff = $walkIn ? staffId() : null;
     $slug = field($data, 'eventId', 100);
     $name = field($data, 'name', 180);
-    $phone = field($data, 'phone', 50);
-    if (!preg_match('/[0-9]/', $phone)) fail(422, 'Enter a phone number.');
+    $email = $data['email'] ?? '';
+    $phone = $data['phone'] ?? '';
+    if (!is_string($email)) fail(422, 'Enter a valid email address.');
+    if (!is_string($phone)) fail(422, 'Enter a valid phone number.');
+    $email = trim($email);
+    $phone = trim($phone);
+    if ($email === '' && !$walkIn) fail(422, 'Enter your email address.');
+    if ($email === '' && $phone === '') fail(422, 'Enter an email address or a phone number for this walk-in.');
+    if ($email !== '' && (strlen($email) > 254 || !filter_var($email, FILTER_VALIDATE_EMAIL))) {
+        fail(422, 'Enter a valid email address.');
+    }
+    if ($phone !== '') {
+        if ($walkIn) {
+            field($data, 'phone', 50);
+            if (!preg_match('/[0-9]/', $phone)) fail(422, 'Enter a valid phone number.');
+        } elseif (!preg_match('/^\+?[0-9 ()-]{1,50}$/D', $phone)
+            || !preg_match('/^[0-9]{7,15}$/D', preg_replace('/[^0-9]/', '', $phone))) {
+            fail(422, 'Enter a phone number with 7 to 15 digits or leave it blank.');
+        }
+    }
     $referral = $walkIn ? 'general' : field($data, 'referral', 50);
 
     if (!$walkIn) {
@@ -55,7 +74,7 @@ function createBooking(array $data, bool $walkIn): string {
     }
     // A retry from this form returns the original reference. The raw key is never stored.
     $token = hash('sha256', session_id() . '|' . $slug . '|' . requestKey($data));
-    return transaction(function () use ($slug, $name, $phone, $referral, $staff, $walkIn, $token) {
+    return transaction(function () use ($slug, $name, $phone, $email, $referral, $staff, $walkIn, $token) {
         $event = lockEvent($slug);
         $previous = query('SELECT reference FROM rose_bookings WHERE access_token_hash = ?', [$token])->fetchColumn();
         if ($previous) return $previous;
@@ -68,13 +87,14 @@ function createBooking(array $data, bool $walkIn): string {
         if ($full && $walkIn) fail(409, 'This event is full. No walk-in place is available.');
         $reference = 'ROSE-' . strtoupper(bin2hex(random_bytes(10)));
         query('INSERT INTO rose_bookings
-              (event_id, reference, access_token_hash, participant_name, phone, leader_id, status, entry_type)
-              VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [
-            $event['id'], $reference, $token, $name, $phone, $leader,
+              (event_id, reference, access_token_hash, participant_name, phone, email, leader_id, status, entry_type)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', [
+            $event['id'], $reference, $token, $name, $phone === '' ? null : $phone, $email === '' ? null : $email, $leader,
             $full ? 'waiting' : 'confirmed', $walkIn ? 'walk_in' : 'advance',
         ]);
         if ($walkIn) {
-            query('INSERT INTO rose_attendance (booking_id, staff_id) VALUES (?, ?)', [db()->lastInsertId(), $staff]);
+            $bookingId = db()->lastInsertId();
+            query('INSERT INTO rose_attendance (booking_id, staff_id) VALUES (?, ?)', [$bookingId, $staff]);
         }
         return $reference;
     });

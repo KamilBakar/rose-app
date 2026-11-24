@@ -20,7 +20,9 @@ switch ($data['action'] ?? 'create') {
     case 'walkIn':
         $walkIn = ($data['action'] ?? '') === 'walkIn';
         $reference = createBooking($data, $walkIn);
-        if (!$walkIn) $_SESSION['bookings'][$reference] = true;
+        if (!$walkIn) {
+            $_SESSION['bookings'][$reference] = true;
+        }
         respond(['reference' => $reference], 201);
 
     case 'lookup':
