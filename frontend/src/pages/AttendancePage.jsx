@@ -15,10 +15,11 @@ export default function AttendancePage({ events, bookings, initialEvent, onCheck
   return (
     <section>
       <PageHeading title="Event Attendance" description="Find a booking and mark the participant as checked in." eyebrow="Staff check-in">
-        <Button variant="outline" disabled={!event?.remaining} aria-expanded={showWalkIn} onClick={() => setWalkInId(showWalkIn ? null : crypto.randomUUID())}>
+        {onWalkIn && <Button variant="outline" disabled={!event?.remaining} aria-expanded={showWalkIn} onClick={() => setWalkInId(showWalkIn ? null : crypto.randomUUID())}>
           {showWalkIn ? 'Close Walk-in Form' : 'Add Walk-in'}
-        </Button>
+        </Button>}
       </PageHeading>
+      {!events.length && <p className="panel" role="status">There are no events available for attendance.</p>}
       <div className="filter-grid">
         <Field label="Select event" value={event?.id ?? ''} onChange={change => {
           setEventId(change.target.value)
@@ -63,9 +64,11 @@ export default function AttendancePage({ events, bookings, initialEvent, onCheck
               <li key={attendee.reference} className="attendance-row">
                 <div><strong>{attendee.name}</strong><small>{attendee.phone || attendee.email || 'No contact details'}</small></div>
                 {attendee.attended ? (
-                  <span className="chip chip--success">Checked in</span>
+                  <div><span className="chip chip--success">Checked in</span>{' '}
+                    <Button className="button--small" variant="outline" disabled={busy} onClick={() => onCheckIn(attendee.reference, false)}
+                      aria-label={'Undo check-in for ' + attendee.name}>Undo check-in</Button></div>
                 ) : (
-                  <Button className="button--small" disabled={busy} onClick={() => onCheckIn(attendee.reference)} aria-label={'Check in ' + attendee.name}>Check-in</Button>
+                  <Button className="button--small" disabled={busy} onClick={() => onCheckIn(attendee.reference, true)} aria-label={'Check in ' + attendee.name}>Check-in</Button>
                 )}
               </li>
             ))}

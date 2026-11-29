@@ -16,6 +16,14 @@ const staffLinks = [
   { to: '/staff/events/new', label: 'Create/Edit Event', icon: 'plus' },
 ]
 
+const staffLogin = { to: '/staff/login', label: 'Staff Login', icon: 'person' }
+
+function staffMenu(role) {
+  if (role === 'manager') return staffLinks
+  if (role === 'nurse') return staffLinks.filter(link => ['/staff', '/staff/attendance'].includes(link.to))
+  return [staffLogin]
+}
+
 function isCurrent(path, to) {
   if (to === '/' || to === '/staff') return path === to
   return path === to || path.startsWith(to + '/')
@@ -39,16 +47,17 @@ function MenuLink({ link, path, onClick }) {
   )
 }
 
-export function StaffNav({ path, onSignOut }) {
+export function StaffNav({ path, role, onSignOut }) {
   return (
     <nav className="staff-nav" aria-label="Staff pages">
-      {staffLinks.slice(0, 3).map(link => <NavLink key={link.to} path={path} link={link} />)}
+      {staffMenu(role).filter(link => link.to !== '/staff/events/new').map(link => <NavLink key={link.to} path={path} link={link} />)}
       <button type="button" className="text-button" onClick={onSignOut}>Sign out</button>
     </nav>
   )
 }
 
-export default function AppShell({ path, backTo, children }) {
+export default function AppShell({ path, backTo, role, children }) {
+  const navLinks = role === 'nurse' ? publicLinks.filter(link => link.to !== '/bookings') : publicLinks
   const menuRef = useRef(null)
   const openMenu = () => menuRef.current.showModal()
   const closeMenu = () => menuRef.current.close()
@@ -75,7 +84,7 @@ export default function AppShell({ path, backTo, children }) {
           </div>
 
           <nav className="desktop-nav" aria-label="Main navigation">
-            {[publicLinks[0], publicLinks[2], publicLinks[1], publicLinks[3]].map(link => (
+            {[publicLinks[0], publicLinks[2], publicLinks[1], publicLinks[3]].filter(link => navLinks.includes(link)).map(link => (
               <NavLink key={link.to} path={path} link={link} />
             ))}
           </nav>
@@ -89,7 +98,7 @@ export default function AppShell({ path, backTo, children }) {
       <main className="site-main" id="main-content" tabIndex={-1}>{children}</main>
 
       <nav className="mobile-nav" aria-label="Main navigation">
-        {publicLinks.slice(0, 2).map(link => (
+        {navLinks.slice(0, 2).map(link => (
           <NavLink key={link.to} path={path} link={link}>
             <Icon name={link.icon} />
             <span>{link.label}</span>
@@ -119,11 +128,11 @@ export default function AppShell({ path, backTo, children }) {
             </button>
           </div>
           <nav aria-label="Public pages">
-            {publicLinks.map(link => <MenuLink key={link.to} path={path} link={link} onClick={closeMenu} />)}
+            {navLinks.map(link => <MenuLink key={link.to} path={path} link={link} onClick={closeMenu} />)}
           </nav>
-          <p className="menu-section-title">Staff only · Event organisers</p>
+          <p className="menu-section-title">{role === 'nurse' ? 'Nurse' : role === 'manager' ? 'Manager' : 'Staff'}</p>
           <nav aria-label="Staff pages">
-            {staffLinks.map(link => <MenuLink key={link.to} path={path} link={link} onClick={closeMenu} />)}
+            {staffMenu(role).map(link => <MenuLink key={link.to} path={path} link={link} onClick={closeMenu} />)}
           </nav>
         </div>
       </dialog>

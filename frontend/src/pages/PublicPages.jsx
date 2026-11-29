@@ -38,7 +38,7 @@ export function EventsPage({ events }) {
   )
 }
 
-export function EventPage({ event, referral }) {
+export function EventPage({ event, referral, nurse }) {
   const full = event.remaining === 0
   const registration = eventPath(event) + '/register' + (referral ? '?ref=' + encodeURIComponent(referral) : '')
 
@@ -60,8 +60,8 @@ export function EventPage({ event, referral }) {
           <h2>About the event</h2>
           <p>{event.description}</p>
           <p className="muted">Open to eligible B40 women. Please review the eligibility checklist when registering.</p>
-          <Button to={registration} className="full-button">
-            {full ? 'Join Waiting List' : 'Register Now'}
+          <Button to={nurse ? '/staff/attendance?event=' + event.id : registration} className="full-button">
+            {nurse ? 'Open attendance' : full ? 'Join Waiting List' : 'Register Now'}
           </Button>
         </section>
       </div>

@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-function bookingRows(?string $reference = null): array {
+function bookingRows(?string $reference = null, ?int $nurseId = null): array {
     $staffContact = $reference === null ? "COALESCE(b.email, '') AS email, " : '';
     $sql = "SELECT {$staffContact}b.reference, e.slug AS eventId, b.participant_name AS name,
                 COALESCE(b.phone, '') AS phone, COALESCE(l.referral_code, 'general') AS referral,
@@ -15,9 +15,18 @@ function bookingRows(?string $reference = null): array {
             LEFT JOIN rose_community_leaders l ON l.id = b.leader_id
             LEFT JOIN rose_attendance a ON a.booking_id = b.id
             WHERE e.publication_status = 'published'";
-    if ($reference !== null) $sql .= ' AND b.reference = ?';
+    $params = [];
+    if ($reference !== null) {
+        $sql .= ' AND b.reference = ?';
+        $params[] = $reference;
+    }
+    if ($nurseId !== null) {
+        $sql .= " AND b.status = 'confirmed' AND EXISTS (
+            SELECT 1 FROM rose_event_nurses n WHERE n.event_id = e.id AND n.nurse_id = ?)";
+        $params[] = $nurseId;
+    }
     $sql .= ' ORDER BY b.id';
-    $rows = query($sql, $reference === null ? [] : [$reference])->fetchAll();
+    $rows = query($sql, $params)->fetchAll();
     foreach ($rows as &$row) {
         $row['attended'] = (bool) $row['attended'];
         if ($row['position'] !== null) $row['position'] = (int) $row['position'];
@@ -25,8 +34,8 @@ function bookingRows(?string $reference = null): array {
     return $rows;
 }
 
-function findBooking(string $reference): array {
-    $booking = bookingRows($reference)[0] ?? null;
+function findBooking(string $reference, ?int $nurseId = null): array {
+    $booking = bookingRows($reference, $nurseId)[0] ?? null;
     if (!$booking) fail(404, 'Booking not found.');
     return $booking;
 }
@@ -34,12 +43,12 @@ function findBooking(string $reference): array {
 function requireBookingAccess(string $reference): void {
     if (empty($_SESSION['bookings'][$reference])) {
         if (empty($_SESSION['staff'])) fail(404, 'Use My Bookings to look up your booking.');
-        staffId();
+        requireManager();
     }
 }
 
 function createBooking(array $data, bool $walkIn): string {
-    $staff = $walkIn ? staffId() : null;
+    $staff = $walkIn ? requireManager()['id'] : null;
     $slug = field($data, 'eventId', 100);
     $name = field($data, 'name', 180);
     $email = $data['email'] ?? '';
@@ -83,7 +92,7 @@ function createBooking(array $data, bool $walkIn): string {
             $leader = query('SELECT id FROM rose_community_leaders WHERE referral_code = ?', [$referral])->fetchColumn();
             if (!$leader) fail(422, 'Choose a valid referral source.');
         }
-        $full = confirmedCount((int) $event['id']) >= (int) $event['capacity'];
+        $full = fillWaitingPlaces((int) $event['id'], (int) $event['capacity']) === 0;
         if ($full && $walkIn) fail(409, 'This event is full. No walk-in place is available.');
         $reference = 'ROSE-' . strtoupper(bin2hex(random_bytes(10)));
         query('INSERT INTO rose_bookings
@@ -100,22 +109,45 @@ function createBooking(array $data, bool $walkIn): string {
     });
 }
 
-function changeBooking(string $reference, bool $checkIn): void {
+function changeBooking(string $reference, string $action): void {
     $staff = null;
-    if ($checkIn) $staff = staffId();
-    else requireBookingAccess($reference);
-    $booking = findBooking($reference);
-    transaction(function () use ($reference, $booking, $checkIn, $staff) {
-        lockEvent($booking['eventId']);
-        $row = query('SELECT id, status FROM rose_bookings WHERE reference = ? FOR UPDATE', [$reference])->fetch();
+    if ($action === 'deleteCancelled') $staff = requireManager();
+    elseif ($action === 'cancel') requireBookingAccess($reference);
+    else $staff = requireStaff();
+
+    $slug = query('SELECT e.slug FROM rose_events e JOIN rose_bookings b ON b.event_id = e.id
+        WHERE b.reference = ?', [$reference])->fetchColumn();
+    if (!$slug) fail(404, 'Booking not found.');
+
+    transaction(function () use ($slug, $reference, $action, $staff) {
+        $event = lockEvent($slug);
+        $eventId = (int) $event['id'];
+        if (($staff['role'] ?? null) === 'nurse' && !query(
+            'SELECT 1 FROM rose_event_nurses WHERE event_id = ? AND nurse_id = ?',
+            [$eventId, $staff['id']]
+        )->fetchColumn()) fail(403, 'You are not assigned to this event.');
+
+        $row = query('SELECT id, status FROM rose_bookings WHERE event_id = ? AND reference = ? FOR UPDATE',
+            [$eventId, $reference])->fetch();
         if (!$row) fail(404, 'Booking not found.');
-        if ($checkIn) {
-            if ($row['status'] !== 'confirmed') fail(409, 'Only confirmed bookings can check in.');
-            query('INSERT INTO rose_attendance (booking_id, staff_id) VALUES (?, ?)
-                  ON DUPLICATE KEY UPDATE booking_id = booking_id', [$row['id'], $staff]);
-        } elseif ($row['status'] !== 'cancelled') {
+        if ($action === 'deleteCancelled') {
+            if ($row['status'] !== 'cancelled') fail(409, 'Cancel the booking before deleting it.');
+            query('DELETE FROM rose_bookings WHERE id = ?', [$row['id']]);
+            return;
+        }
+        if ($action === 'cancel') {
+            if ($row['status'] === 'cancelled') return;
             query('DELETE FROM rose_attendance WHERE booking_id = ?', [$row['id']]);
             query("UPDATE rose_bookings SET status = 'cancelled', cancelled_at = CURRENT_TIMESTAMP WHERE id = ?", [$row['id']]);
+            fillWaitingPlaces($eventId, (int) $event['capacity']);
+            return;
+        }
+        if ($row['status'] !== 'confirmed') fail(409, 'Only confirmed bookings can change attendance.');
+        if ($action === 'uncheckIn') {
+            query('DELETE FROM rose_attendance WHERE booking_id = ?', [$row['id']]);
+        } else {
+            query('INSERT INTO rose_attendance (booking_id, staff_id) VALUES (?, ?)
+                ON DUPLICATE KEY UPDATE booking_id = booking_id', [$row['id'], $staff['id']]);
         }
     });
 }

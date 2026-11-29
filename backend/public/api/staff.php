@@ -4,14 +4,8 @@ require __DIR__ . '/../../src/bootstrap.php';
 
 switch ($_SERVER['REQUEST_METHOD']) {
     case 'GET':
-        if (empty($_SESSION['staff'])) respond(['signedIn' => false]);
-        try {
-            staffId();
-        } catch (ApiError $error) {
-            if ($error->getCode() !== 401) throw $error;
-            respond(['signedIn' => false]);
-        }
-        respond(['signedIn' => true]);
+        $staff = currentStaff();
+        respond(['signedIn' => $staff !== null, 'role' => $staff['role'] ?? null]);
 
     case 'POST':
         $data = body();
@@ -20,7 +14,7 @@ switch ($_SERVER['REQUEST_METHOD']) {
             session_regenerate_id(true);
             respond(['signedIn' => false]);
         }
-        $user = query("SELECT id, password_hash FROM rose_staff_users WHERE email = ? AND active = 1 AND role = 'manager'",
+        $user = query("SELECT id, role, password_hash FROM rose_staff_users WHERE email = ? AND active = 1 AND role IN ('manager', 'nurse')",
             [field($data, 'email', 254)])->fetch();
         $password = $data['password'] ?? null;
         if (!$user || !is_string($password) || !password_verify($password, $user['password_hash'])) {
@@ -28,7 +22,7 @@ switch ($_SERVER['REQUEST_METHOD']) {
         }
         session_regenerate_id(true);
         $_SESSION['staff'] = (int) $user['id'];
-        respond(['signedIn' => true]);
+        respond(['signedIn' => true, 'role' => $user['role']]);
     default:
         methodNotAllowed('GET, POST');
 }

@@ -3,19 +3,25 @@ declare(strict_types=1);
 require __DIR__ . '/../../src/bootstrap.php';
 require __DIR__ . '/../../src/bookings.php';
 
+$staff = currentStaff();
+$nurseId = ($staff['role'] ?? null) === 'nurse' ? (int) $staff['id'] : null;
 if ($_SERVER['REQUEST_METHOD'] === 'GET') {
     if (isset($_GET['reference'])) {
         $reference = strtoupper(field($_GET, 'reference', 40));
-        requireBookingAccess($reference);
-        respond(['booking' => findBooking($reference)]);
+        if ($nurseId === null) requireBookingAccess($reference);
+        respond(['booking' => findBooking($reference, $nurseId)]);
     }
-    staffId();
-    respond(['bookings' => bookingRows()]);
+    if (!$staff) fail(401, 'Sign in with your staff account.');
+    respond(['bookings' => bookingRows(null, $nurseId)]);
 }
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') methodNotAllowed('GET, POST');
 $data = body();
-switch ($data['action'] ?? 'create') {
+$action = $data['action'] ?? 'create';
+if ($nurseId !== null && !in_array($action, ['checkIn', 'uncheckIn'], true)) {
+    fail(403, 'Nurse accounts can update attendance for assigned events.');
+}
+switch ($action) {
     case 'create':
     case 'walkIn':
         $walkIn = ($data['action'] ?? '') === 'walkIn';
@@ -35,10 +41,13 @@ switch ($data['action'] ?? 'create') {
         respond(['reference' => $found]);
 
     case 'cancel':
+    case 'deleteCancelled':
+    case 'uncheckIn':
     case 'checkIn':
         $reference = strtoupper(field($data, 'reference', 40));
-        changeBooking($reference, $data['action'] === 'checkIn');
-        respond(['booking' => findBooking($reference)]);
+        changeBooking($reference, $data['action']);
+        if ($data['action'] === 'deleteCancelled') respond(['deleted' => true]);
+        respond(['booking' => findBooking($reference, $nurseId)]);
 
     default:
         fail(422, 'Unknown booking action.');

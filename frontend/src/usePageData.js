@@ -2,19 +2,16 @@ import { useEffect, useState } from 'react'
 import { api } from './api.js'
 
 async function readPage(scope, signal) {
-  const { events } = await api('events.php', { signal })
-  let signedIn = false
+  const session = await api('staff.php', { signal })
+  const staffPage = scope.startsWith('/staff') && session.signedIn
+  const eventRequest = staffPage ? 'events.php?view=staff' : 'events.php'
+  const { events, nurses = [] } = await api(eventRequest, { signal })
   let bookings = []
   let booking = null
-
-  if (scope.startsWith('/staff')) {
-    const session = await api('staff.php', { signal })
-    signedIn = session.signedIn
-    if (signedIn) {
-      const list = await api('bookings.php', { signal })
-      bookings = list.bookings
-    }
-  } else if (scope.startsWith('booking/')) {
+  if (staffPage) {
+    const list = await api('bookings.php', { signal })
+    bookings = list.bookings
+  } else if (scope.startsWith('booking/') && session.role !== 'nurse') {
     const reference = scope.slice('booking/'.length)
     try {
       const result = await api('bookings.php?reference=' + encodeURIComponent(reference), { signal })
@@ -23,7 +20,7 @@ async function readPage(scope, signal) {
       if (error.status !== 404) throw error
     }
   }
-  return { events, bookings, booking, signedIn }
+  return { events, bookings, booking, nurses, role: session.role, signedIn: session.signedIn }
 }
 
 export default function usePageData(scope) {
@@ -44,7 +41,10 @@ export default function usePageData(scope) {
           setFailure(null)
         }
       } catch (error) {
-        if (!controller.signal.aborted) setFailure({ scope, message: error.message })
+        if (!controller.signal.aborted) {
+          if (error.status === 401 || error.status === 403) setSnapshot(null)
+          setFailure({ scope, message: error.message })
+        }
       } finally {
         loading = false
       }

@@ -29,10 +29,14 @@ export function StaffLogin({ onSignIn, busy }) {
             {showPassword ? 'Hide' : <Icon name="eye-off" />}
           </button>}
         />
-        <p className="demo-note">Local test account · staff@example.com / demo123</p>
+        {import.meta.env.DEV && (
+          <p className="demo-note">Local test account · staff@example.com / demo123</p>
+        )}
         <div className="auth-actions">
           <Button type="submit" disabled={busy}>Sign In</Button>
-          <Button variant="outline" disabled={busy} onClick={() => onSignIn({ email: 'staff@example.com', password: 'demo123' })}>Use Demo Access</Button>
+        {import.meta.env.DEV && (
+            <Button variant="outline" disabled={busy} onClick={() => onSignIn({ email: 'staff@example.com', password: 'demo123' })}>Use Demo Access</Button>
+        )}
           <a href="#/staff/forgot-password" className="text-link">Forgot password?</a>
         </div>
       </form>
@@ -50,7 +54,7 @@ export function ForgotPasswordPage() {
   )
 }
 
-export function EventForm({ event, onSave, busy }) {
+export function EventForm({ event, nurses, onSave, busy }) {
   const [error, setError] = useState('')
   const [requestId] = useState(() => crypto.randomUUID())
 
@@ -74,6 +78,7 @@ export function EventForm({ event, onSave, busy }) {
       startTime,
       endTime,
       capacity: Number(fields.get('capacity')),
+      nurseId: fields.get('nurseId') || null,
     }, event?.id)
   }
 
@@ -89,6 +94,8 @@ export function EventForm({ event, onSave, busy }) {
           <Field label="Start time" name="startTime" type="time" defaultValue={event?.startTime} required />
           <Field label="End time" name="endTime" type="time" defaultValue={event?.endTime} required />
         </div>
+        <Field label="Assigned nurse" name="nurseId" defaultValue={event?.nurseId ?? ''}
+          options={[{ value: '', label: 'Unassigned' }, ...nurses.map(nurse => ({ value: nurse.id, label: nurse.email }))]} />
         <Field label="Maximum Capacity" name="capacity" type="number" min={Math.max(1, event?.booked ?? 0)} step="1" placeholder="e.g. 100" defaultValue={event?.capacity} required />
         {error && <p className="form-error" role="alert">{error}</p>}
         <div className="form-actions"><Button type="submit" disabled={busy}>{event ? 'Save Changes' : 'Continue'}</Button></div>

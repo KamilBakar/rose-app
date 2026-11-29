@@ -30,6 +30,7 @@ export default function App() {
 
   const events = data?.events ?? []
   const bookings = data?.bookings ?? []
+  const manager = data?.role === 'manager'
   const event = events.find(item => item.id === id)
 
   async function run(work) {
@@ -76,8 +77,19 @@ export default function App() {
     })
   }
 
-  function checkInBooking(reference) {
-    return run(() => post('bookings.php', { action: 'checkIn', reference }))
+  function deleteEvent(eventId) {
+    return run(async () => {
+      await api('events.php?id=' + encodeURIComponent(eventId), { method: 'DELETE' })
+      navigate('/staff')
+    })
+  }
+
+  function deleteCancelledBooking(reference) {
+    return run(() => post('bookings.php', { action: 'deleteCancelled', reference }))
+  }
+
+  function checkInBooking(reference, attended) {
+    return run(() => post('bookings.php', { action: attended ? 'checkIn' : 'uncheckIn', reference }))
   }
 
   function addWalkIn(event, fields) {
@@ -123,6 +135,8 @@ export default function App() {
         page = <EventsPage events={events} />
       } else if (!event) {
         page = <EmptyState title="Event not found" to="/events" action="Browse events" />
+      } else if (action === 'register' && data.role === 'nurse') {
+        page = <EmptyState title="Nurse attendance" to={'/staff/attendance?event=' + event.id} action="Open attendance">Manage check-ins for this event here. Sign out to register as a participant.</EmptyState>
       } else if (action === 'register') {
         const previousPath = eventPath(event) + (step === 'eligibility' ? '/register' : '')
         backTo = search ? previousPath + '?' + search : previousPath
@@ -137,7 +151,7 @@ export default function App() {
           />
         )
       } else {
-        page = <EventPage event={event} referral={referral} />
+        page = <EventPage event={event} referral={referral} nurse={data.role === 'nurse'} />
       }
       break
 
@@ -146,6 +160,10 @@ export default function App() {
       break
 
     case 'bookings': {
+      if (data.role === 'nurse') {
+        page = <EmptyState title="Nurse attendance" to="/staff/attendance" action="Open attendance">Find participants for your assigned events on the attendance screen.</EmptyState>
+        break
+      }
       if (!id) {
         page = <MyBookingsPage onLookup={lookupBooking} busy={busy} />
         break
@@ -169,15 +187,15 @@ export default function App() {
     case 'staff':
       if (id === 'forgot-password') {
         page = <ForgotPasswordPage />
-      } else if (!data.signedIn || id === 'login') {
+      } else if (!data.signedIn) {
         page = (
           <StaffLogin onSignIn={login} busy={busy} />
         )
       } else {
         let staffPage
 
-        if (!id) {
-          staffPage = <StaffDashboard events={events} />
+        if (!id || id === 'login') {
+          staffPage = <StaffDashboard events={events} manager={manager} />
         } else if (id === 'attendance') {
           backTo = '/staff'
           staffPage = (
@@ -187,10 +205,12 @@ export default function App() {
               bookings={bookings}
               initialEvent={eventFilter}
               onCheckIn={checkInBooking}
-              onWalkIn={addWalkIn}
+              onWalkIn={manager ? addWalkIn : undefined}
               busy={busy}
             />
           )
+        } else if (!manager) {
+          staffPage = <EmptyState title="Manager access required" to="/staff" action="My dashboard">Open Attendance to check in participants for your assigned events.</EmptyState>
         } else if (id === 'reports') {
           backTo = '/staff'
           staffPage = (
@@ -201,7 +221,7 @@ export default function App() {
           backTo = '/staff'
 
           if (action === 'new') {
-            staffPage = <EventForm key="new" onSave={saveEvent} busy={busy} />
+            staffPage = <EventForm nurses={data.nurses} key="new" onSave={saveEvent} busy={busy} />
           } else if (!staffEvent) {
             staffPage = (
               <EmptyState title="Event not found" to="/staff" action="Back to Dashboard" />
@@ -209,11 +229,11 @@ export default function App() {
           } else if (step === 'edit') {
             backTo = '/staff/events/' + staffEvent.id
             staffPage = (
-              <EventForm key={staffEvent.id} event={staffEvent} onSave={saveEvent} busy={busy} />
+              <EventForm nurses={data.nurses} key={staffEvent.id} event={staffEvent} onSave={saveEvent} busy={busy} />
             )
           } else {
             staffPage = (
-              <EventManagement key={staffEvent.id} event={staffEvent} bookings={bookings} onCancel={cancelBooking} busy={busy} />
+              <EventManagement key={staffEvent.id} event={staffEvent} bookings={bookings} nurses={data.nurses} onCancel={cancelBooking} onDeleteCancelled={deleteCancelledBooking} onDeleteEvent={deleteEvent} busy={busy} />
             )
           }
         } else {
@@ -226,7 +246,7 @@ export default function App() {
 
         page = (
           <div className="staff-area">
-            <StaffNav path={path} onSignOut={logout} />
+            <StaffNav role={data.role} path={path} onSignOut={logout} />
             {staffPage}
           </div>
         )
@@ -237,5 +257,5 @@ export default function App() {
       page = <EmptyState title="Page not found" to="/" action="Back to home" />
   }
 
-  return <AppShell path={path} backTo={backTo}>{feedback}{page}</AppShell>
+  return <AppShell path={path} backTo={backTo} role={data.role}>{feedback}{page}</AppShell>
 }

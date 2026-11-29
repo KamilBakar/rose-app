@@ -25,7 +25,7 @@ set_exception_handler(function (Throwable $error) {
         respond(['error' => $error->getMessage()], $error->getCode());
     }
     error_log((string) $error);
-    respond(['error' => 'The API could not complete the request. Check the PHP terminal and the database connection.'], 500);
+    respond(['error' => 'The API could not complete the request. Check the PHP terminal and the DBngin connection.'], 500);
 });
 
 function db(): PDO {
@@ -66,13 +66,25 @@ function field(array $data, string $key, int $limit): string {
     return trim($value);
 }
 
-function staffId(): int {
-    $id = $_SESSION['staff'] ?? 0;
-    if (!$id || !query("SELECT id FROM rose_staff_users WHERE id = ? AND active = 1 AND role = 'manager'", [$id])->fetchColumn()) {
+function currentStaff(): ?array {
+    if (empty($_SESSION['staff'])) return null;
+    $staff = query("SELECT id, role FROM rose_staff_users
+        WHERE id = ? AND active = 1 AND role IN ('manager', 'nurse')", [$_SESSION['staff']])->fetch();
+    if (!$staff) {
         unset($_SESSION['staff']);
-        fail(401, 'Sign in with the local staff account.');
+        return null;
     }
-    return (int) $id;
+    return $staff;
+}
+
+function requireStaff(): array {
+    return currentStaff() ?? fail(401, 'Sign in with your staff account.');
+}
+
+function requireManager(): array {
+    $staff = requireStaff();
+    if ($staff['role'] !== 'manager') fail(403, 'Manager access is required.');
+    return $staff;
 }
 
 function methodNotAllowed(string $allowed): never {
@@ -102,6 +114,15 @@ function lockEvent(string $slug): array {
 
 function confirmedCount(int $eventId): int {
     return (int) query("SELECT COUNT(*) FROM rose_bookings WHERE event_id = ? AND status = 'confirmed'", [$eventId])->fetchColumn();
+}
+
+// Call while holding this event's row lock. The booking ID is also the queue order.
+function fillWaitingPlaces(int $eventId, int $capacity): int {
+    $available = max(0, $capacity - confirmedCount($eventId));
+    if ($available === 0) return 0;
+    $promoted = query("UPDATE rose_bookings SET status = 'confirmed'
+        WHERE event_id = ? AND status = 'waiting' ORDER BY id LIMIT $available", [$eventId])->rowCount();
+    return $available - $promoted;
 }
 
 function requestKey(array $data): string {
