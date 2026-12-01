@@ -1,43 +1,58 @@
 import { useState } from 'react'
 import { Button, EmptyState, Field, PageHeading } from '../components/ui.jsx'
 
-export default function AttendancePage({ events, bookings, initialEvent, onCheckIn, onWalkIn }) {
+export default function AttendancePage({ events, bookings, initialEvent, onCheckIn, onWalkIn, busy }) {
   const [eventId, setEventId] = useState(initialEvent)
   const [query, setQuery] = useState('')
-  const [showWalkIn, setShowWalkIn] = useState(false)
+  const [walkInId, setWalkInId] = useState(null)
+  const showWalkIn = Boolean(walkInId)
   const event = events.find(item => item.id === eventId) ?? events[0]
   const search = query.trim().toLowerCase()
   const attendees = bookings.filter(booking => booking.eventId === event?.id
     && booking.status === 'confirmed'
-    && (booking.name.toLowerCase().includes(search) || booking.phone.includes(search)))
+    && (booking.name.toLowerCase().includes(search) || booking.phone.includes(search) || booking.email?.toLowerCase().includes(search)))
 
   return (
     <section>
       <PageHeading title="Event Attendance" description="Find a booking and mark the participant as checked in." eyebrow="Staff check-in">
-        <Button variant="outline" disabled={!event?.remaining} aria-expanded={showWalkIn} onClick={() => setShowWalkIn(value => !value)}>
+        {onWalkIn && <Button variant="outline" disabled={!event?.remaining} aria-expanded={showWalkIn} onClick={() => setWalkInId(showWalkIn ? null : crypto.randomUUID())}>
           {showWalkIn ? 'Close Walk-in Form' : 'Add Walk-in'}
-        </Button>
+        </Button>}
       </PageHeading>
+      {!events.length && <p className="panel" role="status">There are no events available for attendance.</p>}
       <div className="filter-grid">
         <Field label="Select event" value={event?.id ?? ''} onChange={change => {
           setEventId(change.target.value)
-          setShowWalkIn(false)
+          setWalkInId(null)
         }} options={events.map(item => ({ value: item.id, label: item.title }))} />
-        <Field label="Search attendees" type="search" placeholder="Search name or phone number..." icon="person-muted" value={query} onChange={change => setQuery(change.target.value)} />
+        <Field label="Search attendees" type="search" placeholder="Search name, email or phone..." icon="person-muted" value={query} onChange={change => setQuery(change.target.value)} />
       </div>
 
       {showWalkIn && event?.remaining > 0 && (
-        <form className="panel form-stack walk-in-form" onSubmit={submission => {
+        <form className="panel form-stack walk-in-form" onSubmit={async submission => {
           submission.preventDefault()
           const data = new FormData(submission.currentTarget)
-          // TODO(api): Save eligible walk-ins and their attendance to the event.
-          onWalkIn(event, data.get('name').trim(), data.get('phone').trim())
-          setShowWalkIn(false)
+          const email = data.get('email').trim()
+          const phone = data.get('phone').trim()
+          if (!email && !phone) {
+            const input = submission.currentTarget.elements.email
+            input.setCustomValidity('Enter an email address or a phone number.')
+            input.reportValidity()
+            input.setCustomValidity('')
+            return
+          }
+          const saved = await onWalkIn(event, {
+            name: data.get('name').trim(), email, phone, requestId: walkInId,
+          })
+          if (saved) setWalkInId(null)
         }}>
           <h2>Add eligible walk-in</h2>
           <Field label="Full Name" name="name" pattern=".*\S.*" required />
-          <Field label="Phone number" name="phone" type="tel" pattern=".*[0-9].*" required />
-          <Button type="submit">Add and Check In</Button>
+          <p>Enter an email address or a phone number so staff can contact the participant.</p>
+          <Field label="Email address" name="email" type="email" autoComplete="email" maxLength={254}
+            pattern={String.raw`.+@.+\..+`} title="Enter an email address such as name@example.com." />
+          <Field label="Phone number (optional)" name="phone" type="tel" autoComplete="tel" maxLength={50} pattern=".*[0-9].*" />
+          <Button type="submit" disabled={busy}>Add and Check In</Button>
         </form>
       )}
 
@@ -47,11 +62,13 @@ export default function AttendancePage({ events, bookings, initialEvent, onCheck
           <ul className="attendance-list">
             {attendees.map(attendee => (
               <li key={attendee.reference} className="attendance-row">
-                <div><strong>{attendee.name}</strong><small>{attendee.phone}</small></div>
+                <div><strong>{attendee.name}</strong><small>{attendee.phone || attendee.email || 'No contact details'}</small></div>
                 {attendee.attended ? (
-                  <span className="chip chip--success">Checked in</span>
+                  <div><span className="chip chip--success">Checked in</span>{' '}
+                    <Button className="button--small" variant="outline" disabled={busy} onClick={() => onCheckIn(attendee.reference, false)}
+                      aria-label={'Undo check-in for ' + attendee.name}>Undo check-in</Button></div>
                 ) : (
-                  <Button className="button--small" onClick={() => onCheckIn(attendee.reference)} aria-label={'Check in ' + attendee.name}>Check-in</Button>
+                  <Button className="button--small" disabled={busy} onClick={() => onCheckIn(attendee.reference, true)} aria-label={'Check in ' + attendee.name}>Check-in</Button>
                 )}
               </li>
             ))}

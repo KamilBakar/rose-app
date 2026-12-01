@@ -1,12 +1,14 @@
 import { useState } from 'react'
 import { EventThumbnail } from '../components/EventCard.jsx'
 import { Button, PageHeading } from '../components/ui.jsx'
-import { eventDate, eventPath, referralSources } from '../data/demo.js'
+import { eventDate, eventPath, referralSources } from '../data/events.js'
 
-function StaffEventCard({ event }) {
+function StaffEventCard({ event, manager }) {
+  const attendanceUrl = '#/staff/attendance?event=' + event.id
+  const managementUrl = '#/staff/events/' + event.id
   return (
     <article className="staff-event-card">
-      <a className="staff-event-summary" href={'#/staff/events/' + event.id}>
+      <a className="staff-event-summary" href={manager ? managementUrl : attendanceUrl}>
         <EventThumbnail />
         <div className="staff-event-body">
           <h3>{event.title}</h3>
@@ -18,14 +20,14 @@ function StaffEventCard({ event }) {
         </div>
       </a>
       <div className="staff-event-actions">
-        <a className="text-link" href={'#/staff/events/' + event.id}>Manage event</a>
-        <a className="text-link" href={'#/staff/attendance?event=' + event.id}>Check-in</a>
+        {manager && <a className="text-link" href={managementUrl}>Manage event</a>}
+        <a className="text-link" href={attendanceUrl}>Check-in</a>
       </div>
     </article>
   )
 }
 
-export function StaffDashboard({ events }) {
+export function StaffDashboard({ events, manager }) {
   const totals = [
     { label: 'Total Events', value: events.length },
     { label: 'Total Bookings', value: events.reduce((total, event) => total + event.booked, 0) },
@@ -35,8 +37,8 @@ export function StaffDashboard({ events }) {
 
   return (
     <section className="staff-dashboard">
-      <PageHeading title="Welcome back!" description="Here's an overview of your events and bookings." eyebrow="Staff dashboard">
-        <Button to="/staff/events/new">Create an Event</Button>
+      <PageHeading title="Welcome back!" description="Here's an overview of your events and bookings." eyebrow={manager ? 'Manager dashboard' : 'Nurse dashboard'}>
+        {manager && <Button to="/staff/events/new">Create an Event</Button>}
       </PageHeading>
       <dl className="stats-grid">
         {totals.map(stat => (
@@ -47,17 +49,21 @@ export function StaffDashboard({ events }) {
         ))}
       </dl>
       <section className="staff-events-section">
-        <div className="section-heading"><h2>Upcoming Events</h2></div>
+        <div className="section-heading"><h2>{manager ? 'Upcoming Events' : 'My assigned events'}</h2></div>
+        {!manager && !events.length && <p>No events have been assigned to you yet.</p>}
         <div className="staff-events-grid">
-          {events.map(event => <StaffEventCard key={event.id} event={event} />)}
+          {events.map(event => <StaffEventCard manager={manager} key={event.id} event={event} />)}
         </div>
       </section>
     </section>
   )
 }
 
-export function EventManagement({ event, bookings }) {
+export function EventManagement({ event, bookings, nurses, onCancel, onDeleteCancelled, onDeleteEvent, busy }) {
   const [notice, setNotice] = useState('')
+  const [deletingEvent, setDeletingEvent] = useState(false)
+  const assignedNurse = nurses.find(nurse => Number(nurse.id) === event.nurseId)
+  const [confirmation, setConfirmation] = useState(null)
   const eventBookings = bookings.filter(booking => booking.eventId === event.id)
 
   return (
@@ -65,11 +71,11 @@ export function EventManagement({ event, bookings }) {
       <PageHeading title={event.title} description={event.booked + ' bookings · ' + event.remaining + ' places left · ' + event.waitlist + ' waiting'} eyebrow="Manage event">
         <Button to={'/staff/events/' + event.id + '/edit'}>Edit Event</Button>
       </PageHeading>
+      <p>Assigned nurse: {assignedNurse?.email ?? 'Unassigned'}</p>
       <div className="staff-actions">
         <Button to={'/staff/attendance?event=' + event.id} variant="outline">Attendance</Button>
         <Button to={'/staff/reports?event=' + event.id} variant="outline">Referral Report</Button>
         <Button variant="outline" onClick={() => {
-          // TODO(api): Connect the staff notification action to the approved delivery service.
           setNotice('Demo notification recorded.')
         }}>Notify customers</Button>
       </div>
@@ -83,27 +89,48 @@ export function EventManagement({ event, bookings }) {
             {referralSources.map(source => (
               <li key={source.id}>
                 <a className="text-link" href={'#' + eventPath(event) + '?ref=' + source.id}>{source.name}</a>
-                {/* TODO(api): Generate shareable URLs and QR assets when referral codes are stored. */}
                 <span className="chip">QR placeholder</span>
               </li>
             ))}
           </ul>
         </section>
         <section className="panel">
-          <h2>Sample bookings</h2>
+          <h2>Bookings</h2>
           {eventBookings.length ? (
             <ul className="sample-bookings">
               {eventBookings.map(booking => (
                 <li key={booking.reference}>
                   <div><strong>{booking.name}</strong><small>{booking.reference}</small></div>
                   <span className="chip">{booking.status}</span>
+                  {confirmation?.reference === booking.reference && confirmation.status === booking.status ? (
+                    <div>
+                      <Button variant="outline" onClick={() => setConfirmation(null)}>Keep</Button>
+                      <Button disabled={busy} onClick={async () => {
+                        const update = booking.status === 'cancelled' ? onDeleteCancelled : onCancel
+                        if (await update(booking.reference)) setConfirmation(null)
+                      }}>{booking.status === 'cancelled' ? 'Confirm deletion' : 'Confirm cancellation'}</Button>
+                    </div>
+                  ) : (
+                    <Button variant="outline" onClick={() => setConfirmation({ reference: booking.reference, status: booking.status })}>
+                      {booking.status === 'cancelled' ? 'Delete cancelled booking' : 'Cancel'}
+                    </Button>
+                  )}
                 </li>
               ))}
             </ul>
-          ) : <p className="muted">Individual sample records will appear here as you make bookings.</p>}
-          {/* TODO(api): Request the full staff booking list and CSV export for this event. */}
+          ) : <p className="muted">No bookings for this event yet.</p>}
         </section>
       </div>
+      {deletingEvent ? (
+        <section className="panel" aria-label="Confirm event deletion">
+          <h2>Delete {event.title}?</h2>
+          <p>This permanently removes the event, its bookings, waiting list and attendance records.</p>
+          <div className="staff-actions">
+            <Button variant="outline" onClick={() => setDeletingEvent(false)}>Keep event</Button>
+            <Button disabled={busy} onClick={() => onDeleteEvent(event.id)}>Confirm event deletion</Button>
+          </div>
+        </section>
+      ) : <Button variant="outline" onClick={() => setDeletingEvent(true)}>Delete event</Button>}
       <div className="staff-actions"><Button to="/staff" variant="outline">Back to Dashboard</Button></div>
     </>
   )
