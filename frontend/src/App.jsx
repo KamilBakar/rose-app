@@ -11,6 +11,7 @@ import { AboutPage, EventPage, EventsPage, HomePage } from './pages/PublicPages.
 import { EventManagement, StaffDashboard } from './pages/StaffDashboard.jsx'
 import AttendancePage from './pages/AttendancePage.jsx'
 import ReportsPage from './pages/ReportsPage.jsx'
+import { sendBookingEmail } from './email.js'
 import './App.css'
 
 export default function App() {
@@ -49,14 +50,22 @@ export default function App() {
       pending.current = false
       setBusy(false)
     }
-  }
+  } 
 
   function createBooking(event, draft) {
-    return run(async () => {
-      const { reference } = await post('bookings.php', { ...draft, eventId: event.id })
-      navigate('/bookings/' + reference)
-    })
-  }
+  return run(async () => {
+    const { reference } = await post('bookings.php', { ...draft, eventId: event.id })
+    const { booking } = await api('bookings.php?reference=' + reference)
+    let emailSent = true
+    try {
+      await sendBookingEmail(event, booking, draft)
+    } catch (err) {
+      console.error('EmailJS error:', err)
+      emailSent = false
+    }
+    navigate('/bookings/' + reference + '?email=' + (emailSent ? 'sent' : 'failed'))
+  })
+}
 
   function lookupBooking(fields) {
     return run(async () => {
@@ -179,6 +188,7 @@ export default function App() {
           event={bookedEvent}
           onCancel={cancelBooking}
           busy={busy}
+          emailStatus={params.get('email')}
         />
       )
       break
