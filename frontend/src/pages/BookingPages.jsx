@@ -153,7 +153,7 @@ function addToCalendar(event, reference) {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-export function BookingResult({ booking, event, onCancel, busy }) {
+export function BookingResult({ booking, event, onCancel, busy, emailStatus }) {
   const [confirmCancel, setConfirmCancel] = useState(false)
 
   if (!booking || !event) {
@@ -182,6 +182,14 @@ export function BookingResult({ booking, event, onCancel, busy }) {
         <h1>{title}</h1>
         <p>{description}</p>
       </div>
+
+      {emailStatus === 'sent' && !cancelled && (
+        <p role="status" className="muted">A confirmation email has been sent to the address you gave.</p>
+      )}
+      {emailStatus === 'failed' && !cancelled && (
+        <p role="alert" className="muted">We couldn’t send your confirmation email. Please keep your booking reference.</p>
+      )}
+      
       {waiting ? (
         <div className="panel queue-card">
           <h2>Your Position</h2>
