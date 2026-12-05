@@ -47,7 +47,7 @@ function requireBookingAccess(string $reference): void {
     }
 }
 
-function createBooking(array $data, bool $walkIn): string {
+function createBooking(array $data, bool $walkIn): array {
     $staff = $walkIn ? requireManager()['id'] : null;
     $slug = field($data, 'eventId', 100);
     $name = field($data, 'name', 180);
@@ -85,8 +85,8 @@ function createBooking(array $data, bool $walkIn): string {
     $token = hash('sha256', session_id() . '|' . $slug . '|' . requestKey($data));
     return transaction(function () use ($slug, $name, $phone, $email, $referral, $staff, $walkIn, $token) {
         $event = lockEvent($slug);
-        $previous = query('SELECT reference FROM rose_bookings WHERE access_token_hash = ?', [$token])->fetchColumn();
-        if ($previous) return $previous;
+        $previous = query('SELECT reference, status FROM rose_bookings WHERE access_token_hash = ?', [$token])->fetch();
+        if ($previous) return $previous + ['created' => false];
         $leader = null;
         if ($referral !== 'general') {
             $leader = query('SELECT id FROM rose_community_leaders WHERE referral_code = ?', [$referral])->fetchColumn();
@@ -94,18 +94,19 @@ function createBooking(array $data, bool $walkIn): string {
         }
         $full = fillWaitingPlaces((int) $event['id'], (int) $event['capacity']) === 0;
         if ($full && $walkIn) fail(409, 'This event is full. No walk-in place is available.');
+        $status = $full ? 'waiting' : 'confirmed';
         $reference = 'ROSE-' . strtoupper(bin2hex(random_bytes(10)));
         query('INSERT INTO rose_bookings
               (event_id, reference, access_token_hash, participant_name, phone, email, leader_id, status, entry_type)
               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', [
             $event['id'], $reference, $token, $name, $phone === '' ? null : $phone, $email === '' ? null : $email, $leader,
-            $full ? 'waiting' : 'confirmed', $walkIn ? 'walk_in' : 'advance',
+            $status, $walkIn ? 'walk_in' : 'advance',
         ]);
         if ($walkIn) {
             $bookingId = db()->lastInsertId();
             query('INSERT INTO rose_attendance (booking_id, staff_id) VALUES (?, ?)', [$bookingId, $staff]);
         }
-        return $reference;
+        return ['reference' => $reference, 'status' => $status, 'created' => true];
     });
 }
 

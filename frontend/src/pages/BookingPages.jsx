@@ -189,7 +189,7 @@ export function BookingResult({ booking, event, onCancel, busy, emailStatus }) {
       {emailStatus === 'failed' && !cancelled && (
         <p role="alert" className="muted">We couldn’t send your confirmation email. Please keep your booking reference.</p>
       )}
-      
+
       {waiting ? (
         <div className="panel queue-card">
           <h2>Your Position</h2>

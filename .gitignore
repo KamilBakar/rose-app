@@ -16,3 +16,7 @@ Thumbs.db
 # IDE
 .vscode/
 .idea/
+frontend/.env.*
+!frontend/.env.example
+frontend/dist-nuwebspace/
+backend/config/emailjs-reminders.php

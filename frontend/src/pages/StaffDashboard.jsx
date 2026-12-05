@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+import { post } from '../api.js'
 import { EventThumbnail } from '../components/EventCard.jsx'
 import { Button, PageHeading } from '../components/ui.jsx'
 import { eventDate, eventPath, referralSources } from '../data/events.js'
@@ -60,24 +61,46 @@ export function StaffDashboard({ events, manager }) {
 }
 
 export function EventManagement({ event, bookings, nurses, onCancel, onDeleteCancelled, onDeleteEvent, busy }) {
+  const [reminderState, setReminderState] = useState('ready')
   const [notice, setNotice] = useState('')
+  const sending = useRef(false)
+  const [reminderId] = useState(() => crypto.randomUUID())
   const [deletingEvent, setDeletingEvent] = useState(false)
-  const assignedNurse = nurses.find(nurse => Number(nurse.id) === event.nurseId)
+  const assignedNurses = nurses.filter(nurse => event.nurseIds.includes(Number(nurse.id)))
   const [confirmation, setConfirmation] = useState(null)
   const eventBookings = bookings.filter(booking => booking.eventId === event.id)
+
+  async function notifyCustomers() {
+    if (sending.current) return
+    sending.current = true
+    setReminderState('sending')
+    setNotice('')
+    try {
+      const result = await post('reminders.php', { eventId: event.id, requestId: reminderId })
+      if (result.accepted !== true) throw new Error('Check the team inbox before trying again.')
+      setReminderState('accepted')
+      setNotice('EmailJS accepted the reminder. Check the team inbox for delivery.')
+    } catch (error) {
+      setReminderState(error.status === 504 ? 'unknown' : 'error')
+      setNotice(error.message)
+    } finally {
+      sending.current = false
+    }
+  }
 
   return (
     <>
       <PageHeading title={event.title} description={event.booked + ' bookings · ' + event.remaining + ' places left · ' + event.waitlist + ' waiting'} eyebrow="Manage event">
         <Button to={'/staff/events/' + event.id + '/edit'}>Edit Event</Button>
       </PageHeading>
-      <p>Assigned nurse: {assignedNurse?.email ?? 'Unassigned'}</p>
+      <p>Assigned nurses: {assignedNurses.map(nurse => nurse.email).join(', ') || 'Unassigned'}</p>
       <div className="staff-actions">
         <Button to={'/staff/attendance?event=' + event.id} variant="outline">Attendance</Button>
         <Button to={'/staff/reports?event=' + event.id} variant="outline">Referral Report</Button>
-        <Button variant="outline" onClick={() => {
-          setNotice('Demo notification recorded.')
-        }}>Notify customers</Button>
+        <Button variant="outline" onClick={notifyCustomers}
+          disabled={busy || ['sending', 'accepted', 'unknown'].includes(reminderState)}>
+          {reminderState === 'sending' ? 'Sending…' : 'Notify customers'}
+        </Button>
       </div>
       {notice && <p className="demo-note" role="status">{notice}</p>}
 

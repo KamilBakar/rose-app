@@ -78,7 +78,7 @@ export function EventForm({ event, nurses, onSave, busy }) {
       startTime,
       endTime,
       capacity: Number(fields.get('capacity')),
-      nurseId: fields.get('nurseId') || null,
+      nurseIds: fields.getAll('nurseIds').map(Number),
     }, event?.id)
   }
 
@@ -94,8 +94,17 @@ export function EventForm({ event, nurses, onSave, busy }) {
           <Field label="Start time" name="startTime" type="time" defaultValue={event?.startTime} required />
           <Field label="End time" name="endTime" type="time" defaultValue={event?.endTime} required />
         </div>
-        <Field label="Assigned nurse" name="nurseId" defaultValue={event?.nurseId ?? ''}
-          options={[{ value: '', label: 'Unassigned' }, ...nurses.map(nurse => ({ value: nurse.id, label: nurse.email }))]} />
+        <fieldset className="nurse-checklist">
+          <legend>Assigned nurses</legend>
+          {nurses.map(nurse => (
+            <label key={nurse.id}>
+              <input type="checkbox" name="nurseIds" value={nurse.id}
+                defaultChecked={event?.nurseIds.includes(Number(nurse.id)) ?? false} />
+              <span>{nurse.email}</span>
+            </label>
+          ))}
+          {!nurses.length && <p className="muted">No active nurses are available.</p>}
+        </fieldset>
         <Field label="Maximum Capacity" name="capacity" type="number" min={Math.max(1, event?.booked ?? 0)} step="1" placeholder="e.g. 100" defaultValue={event?.capacity} required />
         {error && <p className="form-error" role="alert">{error}</p>}
         <div className="form-actions"><Button type="submit" disabled={busy}>{event ? 'Save Changes' : 'Continue'}</Button></div>

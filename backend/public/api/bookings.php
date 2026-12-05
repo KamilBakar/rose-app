@@ -25,11 +25,11 @@ switch ($action) {
     case 'create':
     case 'walkIn':
         $walkIn = ($data['action'] ?? '') === 'walkIn';
-        $reference = createBooking($data, $walkIn);
+        $booking = createBooking($data, $walkIn);
         if (!$walkIn) {
-            $_SESSION['bookings'][$reference] = true;
+            $_SESSION['bookings'][$booking['reference']] = true;
         }
-        respond(['reference' => $reference], 201);
+        respond($booking, $booking['created'] ? 201 : 200);
 
     case 'lookup':
         $reference = strtoupper(field($data, 'reference', 40));

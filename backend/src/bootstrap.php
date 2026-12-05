@@ -4,8 +4,12 @@ declare(strict_types=1);
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
 ini_set('display_errors', '0');
-session_name('rose_local_session');
-session_set_cookie_params(['httponly' => true, 'samesite' => 'Lax', 'path' => '/api/']);
+$https = !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off';
+session_name(defined('ROSE_HOSTED_DATABASE') ? 'rose_hosted_session' : 'rose_local_session');
+session_set_cookie_params([
+    'httponly' => true, 'samesite' => 'Lax', 'secure' => $https,
+    'path' => rtrim(dirname($_SERVER['SCRIPT_NAME']), '/') . '/',
+]);
 session_start();
 
 class ApiError extends RuntimeException {}
@@ -25,13 +29,13 @@ set_exception_handler(function (Throwable $error) {
         respond(['error' => $error->getMessage()], $error->getCode());
     }
     error_log((string) $error);
-    respond(['error' => 'The API could not complete the request. Check the PHP terminal and the DBngin connection.'], 500);
+    respond(['error' => 'The API could not complete the request. Check the PHP error log and database connection.'], 500);
 });
 
 function db(): PDO {
     static $pdo;
     if (!$pdo) {
-        $config = require __DIR__ . '/../config/database.php';
+        $config = require (defined('ROSE_HOSTED_DATABASE') ? ROSE_HOSTED_DATABASE : __DIR__ . '/../config/database.php');
         $dsn = sprintf('mysql:host=%s;port=%d;dbname=%s;charset=utf8mb4',
             $config['host'], $config['port'], $config['database']);
         $pdo = new PDO($dsn, $config['username'], $config['password'], [

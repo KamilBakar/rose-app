@@ -13,8 +13,11 @@ INSERT INTO rose_staff_users (email, password_hash, role, active)
 VALUES ('nurse@example.com', '$2y$12$GDM0dQauXXbz/6YrZwGareDOpR/gjc31TZOWVR1aHFxGAmYoivPRW', 'nurse', 1)
 ON DUPLICATE KEY UPDATE id = id;
 
+-- Lock published events during the repair without returning a result grid to phpMyAdmin.
+SET @rose_published_event_count = (
+    SELECT COUNT(*) FROM rose_events WHERE publication_status = 'published' FOR UPDATE
+);
 -- Repair vacancies left before automatic promotion was introduced, oldest booking first.
-SELECT id FROM rose_events WHERE publication_status = 'published' ORDER BY id FOR UPDATE;
 UPDATE rose_bookings b
 JOIN (
     SELECT w.id, COUNT(earlier.id) AS queue_position,

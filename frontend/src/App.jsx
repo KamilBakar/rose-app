@@ -50,22 +50,23 @@ export default function App() {
       pending.current = false
       setBusy(false)
     }
-  } 
+  }
 
   function createBooking(event, draft) {
-  return run(async () => {
-    const { reference } = await post('bookings.php', { ...draft, eventId: event.id })
-    const { booking } = await api('bookings.php?reference=' + reference)
-    let emailSent = true
-    try {
-      await sendBookingEmail(event, booking, draft)
-    } catch (err) {
-      console.error('EmailJS error:', err)
-      emailSent = false
-    }
-    navigate('/bookings/' + reference + '?email=' + (emailSent ? 'sent' : 'failed'))
-  })
-}
+    return run(async () => {
+      const booking = await post('bookings.php', { ...draft, eventId: event.id })
+      let resultPath = '/bookings/' + booking.reference
+      if (booking.created) {
+        try {
+          await sendBookingEmail(event, booking, draft)
+          resultPath += '?email=sent'
+        } catch {
+          resultPath += '?email=failed'
+        }
+      }
+      navigate(resultPath)
+    })
+  }
 
   function lookupBooking(fields) {
     return run(async () => {
