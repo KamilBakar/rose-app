@@ -168,7 +168,7 @@ export function BookingResult({ booking, event, onCancel, busy }) {
 
   const waiting = booking.status === 'waiting'
   const cancelled = booking.status === 'cancelled'
-  const title = waiting ? 'You’re on the Waiting List' : cancelled ? 'Booking Successfully Cancelled' : 'Booking Confirmed!'
+  const title = waiting ? 'You\'re on the Waiting List' : cancelled ? 'Booking Successfully Cancelled' : 'Booking Confirmed!'
   const description = waiting
     ? 'This event is currently full. Your request has been added to the waiting list.'
     : cancelled ? 'Your place has been cancelled.' : 'Your place has been reserved.'

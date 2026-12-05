@@ -2,7 +2,7 @@ import Icon from './Icon.jsx'
 import { eventDate, eventPath, eventTime } from '../data/events.js'
 
 export function EventThumbnail() {
-  // TODO(api): Display the event’s image when the event response includes one.
+  // TODO(api): Display the event's image when the event response includes one.
   return <span className="event-thumbnail"><Icon name="event-image" /></span>
 }
 

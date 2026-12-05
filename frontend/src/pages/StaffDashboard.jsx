@@ -62,7 +62,7 @@ export function StaffDashboard({ events, manager }) {
 export function EventManagement({ event, bookings, nurses, onCancel, onDeleteCancelled, onDeleteEvent, busy }) {
   const [notice, setNotice] = useState('')
   const [deletingEvent, setDeletingEvent] = useState(false)
-  const assignedNurse = nurses.find(nurse => Number(nurse.id) === event.nurseId)
+  const assignedNurses = nurses.filter(nurse => event.nurseIds.includes(Number(nurse.id)))
   const [confirmation, setConfirmation] = useState(null)
   const eventBookings = bookings.filter(booking => booking.eventId === event.id)
 
@@ -71,7 +71,7 @@ export function EventManagement({ event, bookings, nurses, onCancel, onDeleteCan
       <PageHeading title={event.title} description={event.booked + ' bookings · ' + event.remaining + ' places left · ' + event.waitlist + ' waiting'} eyebrow="Manage event">
         <Button to={'/staff/events/' + event.id + '/edit'}>Edit Event</Button>
       </PageHeading>
-      <p>Assigned nurse: {assignedNurse?.email ?? 'Unassigned'}</p>
+      <p>Assigned nurses: {assignedNurses.map(nurse => nurse.email).join(', ') || 'Unassigned'}</p>
       <div className="staff-actions">
         <Button to={'/staff/attendance?event=' + event.id} variant="outline">Attendance</Button>
         <Button to={'/staff/reports?event=' + event.id} variant="outline">Referral Report</Button>

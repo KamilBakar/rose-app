@@ -1,4 +1,4 @@
--- Each table
+-- Each table, import the databases in order of the number
 CREATE DATABASE IF NOT EXISTS rose_local CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE rose_local;
 

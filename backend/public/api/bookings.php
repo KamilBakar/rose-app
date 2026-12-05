@@ -36,7 +36,7 @@ switch ($action) {
         $name = field($data, 'name', 180);
         $found = query('SELECT reference FROM rose_bookings WHERE reference = ? AND LOWER(participant_name) = LOWER(?)',
             [$reference, $name])->fetchColumn();
-        if (!$found) fail(404, 'We couldn’t find a booking with that reference and name.');
+        if (!$found) fail(404, 'We couldn\'t find a booking with that reference and name.');
         $_SESSION['bookings'][$found] = true;
         respond(['reference' => $found]);
 
