@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { sendDemoNotification } from '../email.js'
 import { EventThumbnail } from '../components/EventCard.jsx'
 import { Button, PageHeading } from '../components/ui.jsx'
 import { eventDate, eventPath, referralSources } from '../data/events.js'
@@ -61,10 +62,25 @@ export function StaffDashboard({ events, manager }) {
 
 export function EventManagement({ event, bookings, nurses, onCancel, onDeleteCancelled, onDeleteEvent, busy }) {
   const [notice, setNotice] = useState('')
+  const [sending, setSending] = useState(false)
   const [deletingEvent, setDeletingEvent] = useState(false)
   const assignedNurses = nurses.filter(nurse => event.nurseIds.includes(Number(nurse.id)))
   const [confirmation, setConfirmation] = useState(null)
   const eventBookings = bookings.filter(booking => booking.eventId === event.id)
+
+  async function notifyCustomers() {
+    if (sending) return
+    setSending(true)
+    setNotice('')
+    try {
+      await sendDemoNotification(event)
+      setNotice('EmailJS accepted the demo notification.')
+    } catch {
+      setNotice('The notification could not be sent. Please try again.')
+    } finally {
+      setSending(false)
+    }
+  }
 
   return (
     <>
@@ -75,9 +91,9 @@ export function EventManagement({ event, bookings, nurses, onCancel, onDeleteCan
       <div className="staff-actions">
         <Button to={'/staff/attendance?event=' + event.id} variant="outline">Attendance</Button>
         <Button to={'/staff/reports?event=' + event.id} variant="outline">Referral Report</Button>
-        <Button variant="outline" onClick={() => {
-          setNotice('Demo notification recorded.')
-        }}>Notify customers</Button>
+        <Button variant="outline" disabled={sending} onClick={notifyCustomers}>
+          {sending ? 'Sending…' : 'Notify customers'}
+        </Button>
       </div>
       {notice && <p className="demo-note" role="status">{notice}</p>}
 
