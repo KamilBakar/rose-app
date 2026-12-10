@@ -15,7 +15,7 @@ export const sendBookingEmail = (event, booking, draft) =>
     name: draft.name,
     event_title: event.title,
     event_date: event.date,
-    event_time: event.startTime + '–' + event.endTime,
+    event_time: event.startTime + '-' + event.endTime,
     event_location: event.location,
     reference: booking.reference,
     status_message: booking.status === 'waiting'
@@ -27,7 +27,7 @@ export const sendDemoNotification = event =>
   sendEmail(env.VITE_EMAILJS_NOTIFY_TEMPLATE, {
     event_title: event.title,
     event_date: event.date,
-    event_time: event.startTime + '–' + event.endTime,
+    event_time: event.startTime + '-' + event.endTime,
     event_location: event.location,
     booked: event.booked,
     waitlist: event.waitlist,
